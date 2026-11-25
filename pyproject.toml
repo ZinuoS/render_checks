@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "render-checks"
+version = "0.1.0"
+description = "Layer-order and paired-scoring checks for ink maps of the 9 um Herculaneum scans"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Zinuo Shi" }]
+requires-python = ">=3.9"
+dependencies = ["numpy", "tifffile", "opencv-python-headless", "zarr"]
+
+[project.optional-dependencies]
+test = ["scipy"]
+
+[project.scripts]
+layer-order-check = "render_checks.layer_order_check:cli"
+paired-score = "render_checks.paired_score:cli"
+
+[tool.setuptools]
+packages = ["render_checks"]

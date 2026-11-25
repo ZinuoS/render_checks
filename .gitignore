@@ -1,0 +1,12 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.out
+real_*.json
+.DS_Store
+._*

@@ -1,0 +1,95 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{lmodern}\usepackage[T1]{fontenc}
+\usepackage{graphicx,booktabs,siunitx,microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage[font=small,labelfont=bf]{caption}
+\newcommand{\code}[1]{\texttt{#1}}
+\sisetup{detect-all}
+\setlength{\parskip}{3pt}
+\title{\vspace{-1.2cm}Two checks for 9\,\textmu m ink maps, and what did not help \code{reader-v3}}
+\author{Zinuo Shi\\\small Progress-prize note, November 2026. Code: \code{render-checks} (MIT licence)}
+\date{}
+\begin{document}
+\maketitle
+\vspace{-0.9cm}
+
+\begin{abstract}
+\noindent Two small tools, tested on public segments. \code{layer\_order\_check} says whether a 31-layer render is being read in the depth order the ink models expect. A renderer that orients normals its own way produces, for some meshes, a stack the model reads backwards; on the PHerc.\,0343P camera-truth segment that costs 0.22 AUC (0.784 to 0.566) and leaves a map that looks normal. \code{paired\_score} gives a tile-bootstrap interval for the difference between two maps scored on the same truth. Per-map significance tests do not answer that question, and we had misread two of them as supporting a gain that the paired interval does not show. The rest of the note reports eight paired comparisons for \code{reader-v3} at 8.64\,\textmu m, each with a rule fixed before its maps existed. One change scored higher on a held-out segment of a scroll the models trained on: Argus V3, by $+0.007$ AUC.
+\end{abstract}
+
+\section{Reading direction}
+A surface volume stacks layers $k = 0,\dots,30$ along the mesh normal, $p + s\,(k - c)\,\delta\,\mathbf{n}$. The organisers' volumes use one fixed sign. Our first renderer chose $s$ per mesh so that $\mathbf{n}$ pointed away from the scroll axis, which is a reasonable convention and the wrong one. For every mesh whose library normal pointed inward, our forward stack was the organisers' reverse stack, and that was about half the meshes we had rendered; the maps were blotchy, as 9\,\textmu m maps usually are, and nothing in them gave the error away.
+
+The camera-truth benchmark of Russo \cite{ir} settles the question without a CT-derived label: a 1050\,nm photograph of a detached fragment of PHerc.\,0343P, registered to the 8.64\,\textmu m render of segment \code{20250511003658}. Figure~\ref{fig:dir} shows \code{reader-v3} on the organisers' volume and on our render with the normal flipped. Each pipeline reads the ink at 0.77 to 0.78 in one direction and at 0.57 in the other. The wrong direction is not at chance. It carries about 0.07 of signal in both pipelines, so a forward--reverse contrast cannot be a null on its own.
+
+\begin{figure}[h]
+\centering\includegraphics[width=0.62\linewidth]{fig_direction.pdf}
+\vspace{-6pt}
+\caption{Camera-truth AUC of \code{reader-v3} on one mesh, two renders, both directions. The flipped render read forward scores 0.566.}
+\label{fig:dir}
+\end{figure}
+
+\code{layer\_order\_check} has three modes, cheapest first.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textbf{mesh}: from a \code{tifxyz} segment and the scroll axis, which side the grid normal and the villa normal point to. villa defines its normal as $\partial_{\mathrm{row}}P \times \partial_{\mathrm{col}}P$, and on this segment the organisers' order follows it. That is verified on one segment only, and the tool labels its advice as unverified.
+\item \textbf{volume}: your render against a reference render of the same mesh, layer by layer, in both orders. Ours at $s = +1$: mean layer correlation 0.951 same order, 0.076 flipped. At $s = -1$ the figures swap and the verdict is \textsc{reversed}. No ink model is involved.
+\item \textbf{maps}: forward and reverse ink maps against a truth mask, with a paired interval on the difference. On the flipped render: $-0.218$ $[-0.315, -0.125]$, verdict \textsc{reverse carries the ink}.
+\end{itemize}
+
+\section{Paired scoring}
+The benchmark ships a random-placement test: the truth mask is moved to 2000 random positions and the map's AUC is compared with the resulting null. It answers whether a map carries ink signal. A comparison between two maps needs a different question, and the obvious shortcut, comparing their $z$ scores, gives the wrong answer. Snapping our mesh to the sheet centre raised camera-truth AUC from 0.784 (placement $z$\,4.49) to 0.809 ($z$\,5.06), and we recorded the gain as significant. The paired 95\,\% interval says $+0.025$ $[-0.018, +0.075]$. The placement test was right about each map; we asked it a question it does not answer.
+
+\code{paired\_score} computes each map's exact rank AUC, then bins each map by rank (one bin per value for 8-bit maps, equal-mass bins otherwise), accumulates per-tile histograms (1\,mm tiles by default) and resamples tiles with replacement, using the same draw for both maps, 2000 times. It reports the difference with 95\,\% and 97.5\,\% two-sided intervals; we quote the 97.5\,\% one where two comparisons were made on one benchmark. As a quick per-map check it also gives a $z$ against random circular shifts of the truth. An earlier version binned linearly, which biases AUC for skewed float maps; every map scored here is 8-bit, for which both versions are exact, and all numbers were recomputed with the rank version and did not change.
+
+Three limits. An interval describes one segment and says nothing about others. Tiles are treated as independent, and ink maps are spatially correlated, so the intervals are somewhat too narrow at any tile count; we therefore recomputed the headline differences at 2 and 5\,mm tiles (Table~\ref{tab:tiles}) and do not lean on an interval that only just clears zero. And an AUC against organiser labels drawn on CT renders is weaker evidence than one against a photograph.
+
+\section{What did not help \code{reader-v3} at 8.64\,\textmu m}
+\label{sec:what}
+Each experiment below had its pass rule written in a dated file before its maps existed (our notebook; available on request). Two benchmarks recur. The organisers' ink labels for PHerc.\,0009B \code{20250919125754} (positives at label $\ge 224$, negatives $\le 32$, within the label box plus 2\,mm, on the footprint of the organisers' 2.4\,\textmu m map). The label list both models trained from \cite{labels} omits this segment and includes fourteen others from the same scroll, two of them adjacent in time stamp; we have not checked spatial overlap, so ``held out'' below means the segment, not the scroll. And the camera-truth segment above, which is in that list, so that every number on it is in-sample. Figure~\ref{fig:int} collects the paired intervals.
+
+\begin{figure}[t]
+\centering\includegraphics[width=0.66\linewidth]{fig_intervals.pdf}
+\vspace{-6pt}
+\caption{Paired differences in AUC with 95\,\% tile-bootstrap intervals (1\,mm tiles). Blue: 0009B labels, segment held out. Orange: 0343P camera truth, in-sample.}
+\label{fig:int}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+comparison & 1\,mm tiles & 2\,mm & 5\,mm \\
+\midrule
+Argus V3 $-$ \code{reader-v3}, 0009B & $[+0.002, +0.012]$ & $[+0.002, +0.013]$ & $[+0.003, +0.012]$ \\
+Argus V3 window mean $-$ window 0, 0009B & $[-0.002, +0.003]$ & $[-0.002, +0.003]$ & $[-0.003, +0.003]$ \\
+centred $-$ uncentred, 0009B (E73b) & $[-0.085, -0.041]$ & $[-0.088, -0.036]$ & $[-0.099, -0.022]$ \\
+centred $-$ uncentred, camera truth (E73) & $[+0.004, +0.140]$ & $[-0.009, +0.149]$ & $[+0.004, +0.150]$ \\
+snapped $-$ unsnapped, camera truth (E70) & $[-0.023, +0.084]$ & $[-0.029, +0.081]$ & $[-0.033, +0.101]$ \\
+\bottomrule
+\end{tabular}
+\caption{97.5\,\% paired intervals at three tile sizes (446, 112 and 28 tiles on 0009B; 298, 88 and 22 on camera truth).}
+\label{tab:tiles}
+\end{table}
+
+\textbf{Where the window sits (E67).} Shifting the 17-layer window by $k = -6,\dots,+6$ layers about the render centre gives AUC 0.79, 0.89, 0.92, 0.93, 0.93, 0.92, 0.90 at even $k$, flat to within 0.01 between $k = -2$ and $+4$. Averaging the shifted maps changes nothing ($-0.003$); taking their pixelwise maximum costs $0.025$.
+
+\textbf{A stronger teacher (E68).} \code{reader-v3} fine-tuned for 4000 iterations on the organisers' 2.4\,\textmu m model's maps of twenty public segments scored 0.921 against 0.929. It also marked 7.1 times as much of a blank 0343P segment as ink.
+
+\textbf{Height of the sheet (E72).} If ink raised or flaked the surface, the sheet-centre height field should carry it. Band-passed between 17\,\textmu m and 1\,mm, relief scores 0.476 on camera truth, 0.524 with the sign flipped, interval $[0.447, 0.503]$, so at this resolution the height records fibre and damage and no ink.
+
+\textbf{Putting the reading surface on the sheet (E70, E73, E73b).} Moving the mesh to the intensity centroid of the sheet gave $+0.025$, interval spanning zero. Resampling the volume so that the centroid sits on the middle layer gave $+0.069$ $[+0.013, +0.131]$ on camera truth at 1\,mm tiles, an interval that reaches zero at 2\,mm (Table~\ref{tab:tiles}); neither estimator converged (40\,\% of pixels hit the $\pm 7$-layer clip). The identical procedure on the 0009B segment gave $-0.061$ $[-0.081, -0.044]$, and the AUC was still rising at $k = +2$, which puts the centroid on the far side of the best window on that segment. On these two segments the intensity centroid sits on opposite sides of where the reader reads best, and we do not use it.
+
+\textbf{A newer model (E74).} The Argus V3 card \cite{argus} reports higher AUC than \code{reader-v3} on native 0841 and 1447 segments, scrolls it never trained on. On the held-out 0009B segment it scores 0.936 against 0.929, $+0.007$ with 97.5\,\% interval $[+0.002, +0.012]$, and the interval stays above zero at 2 and 5\,mm tiles. That agrees in sign with the card, on one segment, with CT-drawn labels, on a scroll both models trained on; it is the only positive difference in this note outside the camera-truth segment. The card also reports about one AUC point from averaging windows at $k = -2, 0, +2$. On our two segments we did not see it: $+0.000$ $[-0.002, +0.003]$ on 0009B and $+0.008$ $[-0.002, +0.021]$ on camera truth (97.5\,\%). The card does not say which segments or settings its figure is for, and we tested only these. On camera truth Argus V3 scores 0.888 against 0.774, but the segment is in its training list, so that gap measures fit. Reverse-order AUC is 0.53 to 0.57 for both models on both benchmarks.
+
+\section{Using the checks}
+For anyone rendering their own surfaces, the order we would follow: run \code{volume} against an organiser render of any one mesh before trusting a renderer; run \code{maps} on a labelled or camera-truth segment whenever the renderer changes; and report a model or pipeline change as a paired difference with its interval, on a segment the model did not train on. Each command is one line; the README has the exact calls and the numbers above as worked examples.
+
+\vspace{-4pt}
+\begin{thebibliography}{9}\setlength{\itemsep}{0pt}\small
+\bibitem{ir} D. Russo, \code{ir-truth-9um}, \url{https://github.com/DomRusso2/ir-truth-9um}, October 2026.
+\bibitem{v3} D. Russo, \code{reader-v3}, \url{https://huggingface.co/domenicor046/reader-v3}, October 2026.
+\bibitem{argus} \code{ruiconte}, Argus V3 model card, \url{https://huggingface.co/ruiconte/argus-v3}, read 24 November 2026.
+\bibitem{labels} D. Russo, \code{reader-v2-labels}, \url{https://huggingface.co/datasets/domenicor046/reader-v2-labels}, read 24 November 2026.
+\end{thebibliography}
+\end{document}
